@@ -5,6 +5,7 @@ require_once("modelo/Guerreiro.php");
 require_once("modelo/Arqueiro.php");
 require_once("modelo/Mago.php");
 require_once("modelo/GuildaInimiga.php");
+require_once("dao/PersonagemDAO.php");
 
 // fazer o banco de dados
 // listar, procurar por ID e excluir
@@ -206,9 +207,8 @@ foreach ($InfoGuildasInm as $nome => $info) {
 // FIM GUILDAS INIMIGAS
 
 // CODIGO PRINCIPAl
-
+$personagemDAO = new PersonagemDAO();
 $treinados = [];
-
 // escrever("Olá, seja bem vindo ao Gold RPG \n");
 // escrever("Qual é o nome de sua guilda? ");
 $nomeGuilda = readline("R: ");
@@ -240,6 +240,7 @@ do {
                             escrever($textos["Nome"]);
                             $nome = readline("");
                             $guerreiro = new Guerreiro($nome, 1);
+                            $personagemDAO->inserir($guerreiro);
                             $guilda->addPersonagem($guerreiro);
                             escrever($nome . $textos["AddSucesso"]);
                             sleep(1);
@@ -254,6 +255,7 @@ do {
                             escrever($textos["Nome"]);
                             $nome = readline("");
                             $arqueiro = new Arqueiro($nome, 1);
+                            $personagemDAO->inserir($arqueiro);
                             $guilda->addPersonagem($arqueiro);
                             escrever($nome . $textos["AddSucesso"]);
                             sleep(1);
@@ -268,6 +270,7 @@ do {
                             escrever($textos["Nome"]);
                             $nome = readline("");
                             $mago = new Mago($nome, 1);
+                            $personagemDAO->inserir($mago);
                             $guilda->addPersonagem($mago);
                             escrever($nome . $textos["AddSucesso"]);
                             sleep(1);
@@ -298,6 +301,12 @@ do {
                                     } else {
                                         array_push($treinados, $personagem->getNome());
                                         escrever($personagem->getNome() . $personagem->subirNivel());
+
+                                        //update
+
+
+                                        
+
                                     }
                                     break;
                                 }
@@ -324,18 +333,41 @@ do {
             break;
         // LISTAR GUILDA
         case '2':
-            print_r($guilda);
-            echo $guilda->ObterForca();
-            readline("");
+            $ListarPersonagens = $personagemDAO->listar();
+            if ($ListarPersonagens == null) {
+                escrever("Nenhum personagem para listar \n");
+            } else {
+                foreach ($ListarPersonagens as $p) {
+                    echo "\n" . $p . "\n";
+                }
+                echo "\n";
+            }
+            readline("Pressione Enter para voltar");
             break;
 
         // PROCURAR PERSONAGEM
         case '3':
-
+            $idPersonagem = readline("Qual o ID do personagem que deseja buscar? ");
+            $buscarPersonagem = $personagemDAO->buscarPorId($idPersonagem);
+            if ($buscarPersonagem == null) {
+                echo "\nID não existe \n";
+            } else {
+                echo "\n" .  $buscarPersonagem . "\n";
+            }
+            echo "\n";
+            readline("Pressione Enter para voltar");
             break;
         // EXCLUIR PERSONAGEM
         case '4':
-
+            $idPersonagem = readline("Qual ID deseja excluir? ");
+            $excluirPersonagem = $personagemDAO->buscarPorId($idPersonagem);
+            if ($excluirPersonagem == null) {
+                echo "\nID não existe \n";
+            } else {
+                $personagemDAO->excluirPorId($idPersonagem);
+                echo "\nPersonagem excluído\n";
+            }
+            readline("Pressione Enter para voltar");
             break;
         // GUILDAS INIMIGAS
         case '5':
@@ -436,4 +468,3 @@ do {
             // FIM DO MENU PRINCIPAL
     }
 } while ($opcao != 0);
-
