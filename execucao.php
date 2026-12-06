@@ -7,21 +7,16 @@ require_once("modelo/Mago.php");
 require_once("modelo/GuildaInimiga.php");
 require_once("dao/PersonagemDAO.php");
 
-// fazer o banco de dados
-// listar, procurar por ID e excluir
-// substituir busca por getNome por ID
-// fazer a escolha das outras guildas 
-// fazer o recuperar dados
 
 // FUNÇÕES
-function escrever(string $texto)
+function escrever(string $texto) // funcao para imprimir letra por letra
 {
     foreach (str_split($texto) as $letra) {
         echo $letra;
         usleep(50000);
     }
 }
-function menu(Guilda $guilda, int $menu, array $GuildasInimigas = null, GuildaInimiga $GuildaInimiga = null)
+function menu(Guilda $guilda, int $menu, array $GuildasInimigas = null, GuildaInimiga $GuildaInimiga = null) // funcao dos menus
 {
     if ($menu == 1) {
         echo strtoupper($guilda->getNomeGuilda()) . ":\n";
@@ -95,17 +90,22 @@ function menu(Guilda $guilda, int $menu, array $GuildasInimigas = null, GuildaIn
         echo "[1] Escolher Personagem para atacar \n";
     }
 }
-function limpar()
+function limpar() // funcao para apagar o terminal
 {
     echo "\033[2J\033[3J\033[H";
 }
-function defaulte()
+function defaulte() // mensagem do case se for default, pra nao ter que escrever toda vez
 {
     escrever("Opção não existe...");
     sleep(1);
     limpar();
 }
-function Ataque(Guilda $guilda, GuildaInimiga $GuildaInimiga)
+function Enter() // mensagem com readline
+{
+    readline("Pressione Enter para cotinuar");
+}
+
+function Ataque(Guilda $guilda, GuildaInimiga $GuildaInimiga, PersonagemDAO $personagemDAO) // funcao do ataque usa foreach pra imprimir os dados dos personagens e para escolher com qual atacar
 {
     escrever("O confronto irá começar...");
     sleep(1);
@@ -114,6 +114,7 @@ function Ataque(Guilda $guilda, GuildaInimiga $GuildaInimiga)
     $derrotados = [];
     $guilda->ObterVida();
     do {
+        $derrotados = [];
         limpar();
         $guilda->ObterVida();
         menu($guilda, $menu, null, $GuildaInimiga);
@@ -121,19 +122,19 @@ function Ataque(Guilda $guilda, GuildaInimiga $GuildaInimiga)
         if ($opcao == 1) {
             limpar();
             foreach ($guilda->getPersonagens() as $personagem) {
-                echo "[" . $personagem->getNome() . "] Nv." . $personagem->getNivel() . "\n";
+                echo $personagem->getId() . "  - [" . $personagem->getNome() . "] Nv." . $personagem->getNivel() . "\n";
                 echo "Vida: " . $personagem->getVida() . "\n";
                 echo "Ataque: " . $personagem->getAtaque() . "\n\n";
             }
             $ataqueHeroi = readline("Com qual personagem irá atacar? ");
             $encontrado = false;
             foreach ($guilda->getPersonagens() as $personagem) {
-                if ($personagem->getNome() == $ataqueHeroi) {
+                if ($personagem->getId() == $ataqueHeroi) {
                     $encontrado = true;
                     $danoCausado = $personagem->atacar();
                     $texto = "Ataque: " . $danoCausado . " " . $personagem->getCritico() . "\n";
                     escrever($texto);
-                    readline("Pressione Enter para cotinuar");
+                    Enter();
                 }
             }
             if (!$encontrado) {
@@ -146,18 +147,19 @@ function Ataque(Guilda $guilda, GuildaInimiga $GuildaInimiga)
             escrever($texto);
             echo "\n";
 
-            foreach ($guilda->getPersonagens() as $indice => $personagem) {
+            foreach ($guilda->getPersonagens() as $personagem) {
                 $personagem->danoSofrido($GuildaInimiga->getDano());
                 if ($personagem->getVida() == 0) {
                     $texto = $personagem->getNome() . " foi derrotado... \n";
                     escrever($texto);
-                    $derrotados[] = $indice;
+                    $derrotados[] = $personagem->getId();
                 }
             }
-            foreach ($derrotados as $indice) {
-                $guilda->removerPersonagem($indice);
+            foreach ($derrotados as $idDerrotado) {
+                $guilda->removerPersonagem($idDerrotado);
+                $personagemDAO->excluirPorId($idDerrotado);
             }
-            readline("Pressioner Enter para a próxima rodada");
+            Enter();
 
             $guilda->ObterVida();
 
@@ -175,18 +177,49 @@ function Ataque(Guilda $guilda, GuildaInimiga $GuildaInimiga)
         }
     } while ($batalha);
 }
+function GanhouPerdeu(Guilda $guilda, GuildaInimiga $GuildaInimiga, PersonagemDAO $personagemDAO)
+{
+    if ($guilda->ObterForca() >= $GuildaInimiga->getForca()) {
+        $ganhouPerdeu = Ataque($guilda, $GuildaInimiga, $personagemDAO);
+        if ($ganhouPerdeu) {
+            echo "\n";
+            escrever("Você ganhou, seus personagens já podem treinar novamente\n");
+            escrever($guilda->subirNivel());
+            foreach ($guilda->getPersonagens() as $personagem) {
+                $personagem->restaurarVida();
+            }
+            Enter();
+            return true;
+        } else {
+            echo "\n";
+            escrever("Você perdeu!");
+            foreach ($guilda->getPersonagens() as $personagem) {
+                $personagem->restaurarVida();
+            }
+        }
+        Enter();
+        return false;
+    } else {
+        escrever("Você ainda não possui força suficiente \n");
+        Enter();
+    }
+}
 // FIM FUNÇÕES
 
 // TEXTOS
+// eu tava testando algumas coisas ai pensei nisso, so que eu acabei nao usando muito dps
 $textos =
     [
         "livroDeRegras" => "\nREGRAS DA GUILDA\n\n" .
             "1. Só pode atacar guildas de nível igual ou inferior ao seu.\n" .
             "2. Cada personagem pode treinar apenas uma vez antes de cada ataque.\n" .
             "3. Após um ataque, o treinamento é liberado novamente.\n" .
-            "4. Após cada ataque, todos os personagens ganham 1 nível.\n" .
-            "5. O nível máximo dos personagens é 5.\n" .
-            "6. O nível máximo da guilda é 3, a cada nível libera 2 espaços de personagens.\n\n",
+            "4. O nível máximo dos personagens é 5.\n" .
+            "5. A habilidade do mago é um bonûs de dano com sua mana, depois de usalo a cada ataque recupera mana.\n" .
+            "6. A habilidade do guerreiro é a sua defesa que permite defender até 70% do dano.\n" .
+            "7. A habilidade do arqueiro é a sua precisão que faz com que ele tenha mais acertos critícos.\n" .
+            "8. O nível máximo da guilda é 3, a cada nível libera 2 espaços de personagens.\n"
+            ,
         "Nome" => "Qual o nome do personagem? ",
         "AddSucesso" => " adicionado com sucesso!",
         "AddFalho" => "Limite de personagens atingido\nSuba o nível da Guilda para aumentalo"
@@ -194,12 +227,13 @@ $textos =
 // FIM TEXTOS
 
 // GUILDAS INIMIGAS
+// declara as informacoes das guildas inimigas dps percorre para adicionalo na classe
 $GuildasInimigas = [];
 $InfoGuildasInm =
     [
-        "Rastro" => ["forca" => 30, "vida" => 120, "dano" => 5],
-        "Angico" => ["forca" => 55, "vida" => 250, "dano" => 18],
-        "Grauna" => ["forca" => 80, "vida" => 400, "dano" => 25]
+        "Rastro" => ["forca" => 20, "vida" => 50, "dano" => 7],
+        "Angico" => ["forca" => 40, "vida" => 100, "dano" => 10],
+        "Grauna" => ["forca" => 80, "vida" => 150, "dano" => 13]
     ];
 foreach ($InfoGuildasInm as $nome => $info) {
     $GuildasInimigas[] = new GuildaInimiga($nome, $info["forca"], $info["vida"], $info["dano"]);
@@ -209,10 +243,12 @@ foreach ($InfoGuildasInm as $nome => $info) {
 // CODIGO PRINCIPAl
 $personagemDAO = new PersonagemDAO();
 $treinados = [];
-// escrever("Olá, seja bem vindo ao Gold RPG \n");
-// escrever("Qual é o nome de sua guilda? ");
+$recuperou = false;
+
+escrever("Qual é o nome de sua guilda? ");
 $nomeGuilda = readline("R: ");
-// escrever("Seja bem vindo ao mundo de RPG $nomeGuilda!");
+escrever("Seja bem vindo ao mundo de RPG $nomeGuilda!");
+sleep(2);
 $guilda = new Guilda($nomeGuilda);
 // readline("");
 // sleep(1);
@@ -241,6 +277,7 @@ do {
                             $nome = readline("");
                             $guerreiro = new Guerreiro($nome, 1);
                             $personagemDAO->inserir($guerreiro);
+                            $add = $personagemDAO->listar();
                             $guilda->addPersonagem($guerreiro);
                             escrever($nome . $textos["AddSucesso"]);
                             sleep(1);
@@ -286,7 +323,7 @@ do {
                         } else {
                             echo "\n";
                             foreach ($guilda->getPersonagens() as $personagem) {
-                                echo  " - " . $personagem->getNome() . " nível: " . $personagem->getNivel() . "\n";
+                                echo  $personagem->getId() . " - " . $personagem->getNome() . " nível: " . $personagem->getNivel() . "\n";
                             }
                             echo "\n";
                             escrever("Qual héroi deseja treinar? ");
@@ -294,19 +331,14 @@ do {
                             $encontrado = false;
 
                             foreach ($guilda->getPersonagens() as $personagem) {
-                                if ($personagem->getNome() == $heroiTreino) {
+                                if ($personagem->getId() == $heroiTreino) {
                                     $encontrado = true;
                                     if (in_array($personagem->getNome(), $treinados)) {
                                         escrever($personagem->getNome() . " já treinou");
                                     } else {
                                         array_push($treinados, $personagem->getNome());
                                         escrever($personagem->getNome() . $personagem->subirNivel());
-
-                                        //update
-
-
-                                        
-
+                                        $personagemDAO->subirNivel($personagem);
                                     }
                                     break;
                                 }
@@ -316,7 +348,7 @@ do {
                             }
                         }
                         echo "\n";
-                        readline("Pressione Enter para voltar ");
+                        Enter();
                         break;
                     // SAIR
                     case '0':
@@ -334,7 +366,7 @@ do {
         // LISTAR GUILDA
         case '2':
             $ListarPersonagens = $personagemDAO->listar();
-            if ($ListarPersonagens == null) {
+            if ($guilda->getPersonagens() == null) {
                 escrever("Nenhum personagem para listar \n");
             } else {
                 foreach ($ListarPersonagens as $p) {
@@ -342,32 +374,44 @@ do {
                 }
                 echo "\n";
             }
-            readline("Pressione Enter para voltar");
+            echo "\n";
+            Enter();
             break;
 
         // PROCURAR PERSONAGEM
         case '3':
-            $idPersonagem = readline("Qual o ID do personagem que deseja buscar? ");
-            $buscarPersonagem = $personagemDAO->buscarPorId($idPersonagem);
-            if ($buscarPersonagem == null) {
-                echo "\nID não existe \n";
+            if ($guilda->getPersonagens() == null) {
+                escrever("Nenhum personagem para buscar \n");
             } else {
-                echo "\n" .  $buscarPersonagem . "\n";
+                $idPersonagem = readline("Qual o ID do personagem que deseja buscar? ");
+                $buscarPersonagem = $personagemDAO->buscarPorId($idPersonagem);
+                if ($buscarPersonagem == null) {
+                    echo "\nID não existe \n";
+                } else {
+                    echo "\n" .  $buscarPersonagem . "\n";
+                }
             }
             echo "\n";
-            readline("Pressione Enter para voltar");
+            Enter();
             break;
         // EXCLUIR PERSONAGEM
         case '4':
-            $idPersonagem = readline("Qual ID deseja excluir? ");
-            $excluirPersonagem = $personagemDAO->buscarPorId($idPersonagem);
-            if ($excluirPersonagem == null) {
-                echo "\nID não existe \n";
+            if ($guilda->getPersonagens() == null) {
+                escrever("Nenhum personagem para excluir \n");
             } else {
-                $personagemDAO->excluirPorId($idPersonagem);
-                echo "\nPersonagem excluído\n";
+
+
+                $idPersonagem = readline("Qual ID deseja excluir? ");
+                $excluirPersonagem = $personagemDAO->buscarPorId($idPersonagem);
+                if ($excluirPersonagem == null) {
+                    echo "\nID não existe \n";
+                } else {
+                    $personagemDAO->excluirPorId($idPersonagem);
+                    echo "\nPersonagem excluído\n";
+                }
             }
-            readline("Pressione Enter para voltar");
+            echo "\n";
+            Enter();
             break;
         // GUILDAS INIMIGAS
         case '5':
@@ -382,32 +426,19 @@ do {
                         $ataque = readline("");
                         switch ($ataque) {
                             case '1':
-                                if ($guilda->ObterForca() >= $GuildasInimigas[0]->getForca()) {
-                                    $ganhouPerdeu = Ataque($guilda, $GuildasInimigas[0]);
-                                    if ($ganhouPerdeu) {
-                                        escrever("Você ganhou, seus personagens já podem treinar novamente\n");
-                                        escrever($guilda->subirNivel());
-                                        foreach ($guilda->getPersonagens() as $personagem) {
-                                            $personagem->restaurarVida();
-                                        }
-                                        $treinados = [];
-                                        readline("Pressione Enter para voltar ");
-                                    } else {
-                                        escrever("Você perdeu!");
-                                        foreach ($guilda->getPersonagens() as $personagem) {
-                                            $personagem->restaurarVida();
-                                        }
-                                    }
-                                    readline("Pressione Enter para voltar ");
-                                } else {
-                                    escrever("Você ainda não possui força suficiente \n");
+                                if (GanhouPerdeu($guilda, $GuildasInimigas[0], $personagemDAO)) {
+                                    $treinados = [];
                                 }
                                 break;
                             case '2':
-                                $ganhouPerdeu = Ataque($guilda, $GuildasInimigas[0]);
+                                if (GanhouPerdeu($guilda, $GuildasInimigas[1], $personagemDAO )) {
+                                    $treinados = [];
+                                }
                                 break;
                             case '3':
-                                $ganhouPerdeu = Ataque($guilda, $GuildasInimigas[0]);
+                                if (GanhouPerdeu($guilda, $GuildasInimigas[2], $personagemDAO)) {
+                                    $treinados = [];
+                                }
                                 break;
                             default:
                                 escrever("Guilda não existe ");
@@ -438,11 +469,40 @@ do {
                     case '1':
                         limpar();
                         echo $textos["livroDeRegras"];
-                        readline("Pressione Enter para voltar ");
+                        Enter();
                         break;
                     // RECUPERAR DADOS
                     case '2':
-
+                        if ($guilda->getPersonagens() == null) {
+                            if (!$recuperou) {
+                                $recuperou = true;
+                                $personagensRecuperados = $personagemDAO->listar();
+                                if ($personagensRecuperados == null) {
+                                    escrever("Nenhum progresso encontrado\n");
+                                    Enter();
+                                } else {
+                                    foreach ($personagensRecuperados as $recuperado) {
+                                        $guilda->addPersonagem($recuperado);
+                                    }
+                                    $quantidade = count($guilda->getPersonagens());
+                                    if ($quantidade <= 2) {
+                                        $guilda->setNivelGuilda(1);
+                                    } else if ($quantidade <= 4) {
+                                        $guilda->setNivelGuilda(2);
+                                    } else {
+                                        $guilda->setNivelGuilda(3);
+                                    }
+                                    escrever("Dados recuperados!\n");
+                                    Enter();
+                                }
+                            } else {
+                                escrever("Você já recuperou seus dados\n");
+                                Enter();
+                            }
+                        } else {
+                            escrever("Não é mais possível recuperar os dados\nPois você já adicionou novos personagens");
+                            Enter();
+                        }
                         break;
                     // SAIR
                     case '0':
