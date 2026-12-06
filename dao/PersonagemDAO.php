@@ -42,6 +42,7 @@ class PersonagemDAO
         } else if ($personagem instanceof Mago) {
             $stm->execute(array(
                 $personagem->getNome(),
+                $personagem->getClasse(),
                 $personagem->getNivel(),
                 $personagem->getAtaque(),
                 $personagem->getVida(),
@@ -51,7 +52,9 @@ class PersonagemDAO
                 $personagem->getCritico()
             ));
         }
-    }
+
+        $personagem->setId($conexao->lastInsertId()); // seta o ultimo ID gerado pelo banco de dados
+        }
     public function listar()
     {
         $sql = "SELECT * FROM Personagem";
@@ -105,5 +108,41 @@ class PersonagemDAO
         $stm = $conexao->prepare($sql);
         $stm->execute();
     }
+    public function subirNivel(Personagem $personagem)
+    {
+        $sql = "UPDATE Personagem SET
+            nivel = ?,
+            ataque = ?,
+            vida = ?,
+            defesa = ?,
+            mana = ?,
+            precisao = ?,
+            critico = ?
+            WHERE id = ?";
 
+        $conexao = Conexao::getConexao();
+        $stm = $conexao->prepare($sql);
+
+        $defesa = null;
+        $mana = null;
+        $precisao = null;
+
+        if ($personagem instanceof Guerreiro) {
+            $defesa = $personagem->getDefesa();
+        } else if ($personagem instanceof Arqueiro) {
+            $precisao = $personagem->getPrecisao();
+        } else if ($personagem instanceof Mago) {
+            $mana = $personagem->getMana();
+        }
+        $stm->execute([
+            $personagem->getNivel(),
+            $personagem->getAtaque(),
+            $personagem->getVida(),
+            $defesa,
+            $mana,
+            $precisao,
+            $personagem->getCritico(),
+            $personagem->getId()
+        ]);
+    }
 }
